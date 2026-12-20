@@ -1,0 +1,39 @@
+services:
+  database:
+    image: mysql:8.4
+    container_name: healthcare-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: healthcare_db
+      MYSQL_USER: healthcare
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  application:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: healthcare-app
+    restart: on-failure
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://database:3306/healthcare_db
+      SPRING_DATASOURCE_USERNAME: healthcare
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+    depends_on:
+      database:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
