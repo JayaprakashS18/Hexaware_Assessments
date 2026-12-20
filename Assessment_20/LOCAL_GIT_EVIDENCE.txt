@@ -1,0 +1,27 @@
+Git log --oneline --graph --decorate --all
+
+* 692959f (HEAD -> main) docs: add complete Git practical guide
+* 3dcef59 chore: remove temporary recovery demonstration
+* 766ecb4 docs: add temporary recovery note
+* 757eaa6 fix: clarify invalid refund error
+*   28cc737 merge: resolve three-file payment conflict
+|\  
+| * ce6e9b9 (feature/branch-b) feat: update payment rules from branch b
+* | b649aae (feature/branch-a) feat: update payment rules from branch a
+|/  
+| * d11877c (feature/refund-validation) feat: document refund validation entry point
+|/  
+* cfa3640 test: add refund validator checks
+* 44cedb9 feat: add payment refund service
+* 830c95d feat: add refund validation rules
+* 48d4ad3 feat: add payment domain model
+* f5e3d0e docs: add payments service project overview
+* bd3cb2b chore: add Java project gitignore
+
+Git status --short --branch
+
+## main
+
+Java test output
+
+All RefundValidator checks passed.
