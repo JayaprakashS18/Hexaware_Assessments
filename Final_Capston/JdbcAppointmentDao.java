@@ -1,0 +1,27 @@
+package com.telehealth.dao;
+import com.telehealth.entity.*;
+import com.telehealth.exception.DatabaseOperationException;
+import java.sql.*;
+import java.time.LocalDateTime;
+import java.util.*;
+public class JdbcAppointmentDao implements AppointmentDao {
+    public int insert(Connection c,Appointment a){
+        String sql="INSERT INTO appointments(patient_id,doctor_id,start_at,end_at,status,consultation_type,is_follow_up,follow_up_of_appointment_id) VALUES(?,?,?,?,?,?,?,?)";
+        try(PreparedStatement lock=c.prepareStatement("SELECT doctor_id FROM doctors WHERE doctor_id=? FOR UPDATE")){lock.setInt(1,a.getDoctorId());lock.executeQuery();}catch(SQLException e){throw new DatabaseOperationException("Unable to lock doctor during appointment booking.",e);}
+        try(PreparedStatement s=c.prepareStatement(sql,Statement.RETURN_GENERATED_KEYS)){s.setInt(1,a.getPatientId());s.setInt(2,a.getDoctorId());s.setTimestamp(3,Timestamp.valueOf(a.getStartAt()));s.setTimestamp(4,Timestamp.valueOf(a.getEndAt()));s.setString(5,a.getStatus().name());s.setString(6,a.getConsultationType().name());s.setBoolean(7,a.isFollowUp());if(a.getFollowUpOfAppointmentId()==null)s.setNull(8,Types.INTEGER);else s.setInt(8,a.getFollowUpOfAppointmentId());s.executeUpdate();try(ResultSet k=s.getGeneratedKeys()){if(k.next())return k.getInt(1);}}catch(SQLException e){throw new DatabaseOperationException("Unable to save appointment.",e);}
+        throw new DatabaseOperationException("Appointment was not created.",null);
+    }
+    public Optional<Appointment> findById(Connection c,int id){try(PreparedStatement s=c.prepareStatement("SELECT * FROM appointments WHERE appointment_id=?")){s.setInt(1,id);try(ResultSet r=s.executeQuery()){return r.next()?Optional.of(map(r)):Optional.empty();}}catch(SQLException e){throw new DatabaseOperationException("Unable to find appointment.",e);}}
+    public List<Appointment> findAll(Connection c){return list(c,"SELECT * FROM appointments ORDER BY start_at");}
+    public List<Appointment> findByPatient(Connection c,int patientId){return list(c,"SELECT * FROM appointments WHERE patient_id="+patientId+" ORDER BY start_at DESC");}
+    public List<Appointment> findByDoctor(Connection c,int doctorId){return list(c,"SELECT * FROM appointments WHERE doctor_id="+doctorId+" ORDER BY start_at DESC");}
+    private List<Appointment> list(Connection c,String sql){List<Appointment> list=new ArrayList<>();try(PreparedStatement s=c.prepareStatement(sql);ResultSet r=s.executeQuery()){while(r.next())list.add(map(r));}catch(SQLException e){throw new DatabaseOperationException("Unable to list appointments.",e);}return list;}
+    public boolean hasConflict(Connection c,int doctorId,LocalDateTime start,LocalDateTime end,Integer excludeId){
+        String sql="SELECT COUNT(*) FROM appointments WHERE doctor_id=? AND status='BOOKED' AND start_at < ? AND end_at > ?"+(excludeId==null?"":" AND appointment_id<>?");
+        try(PreparedStatement s=c.prepareStatement(sql)){s.setInt(1,doctorId);s.setTimestamp(2,Timestamp.valueOf(end));s.setTimestamp(3,Timestamp.valueOf(start));if(excludeId!=null)s.setInt(4,excludeId);try(ResultSet r=s.executeQuery()){return r.next()&&r.getInt(1)>0;}}catch(SQLException e){throw new DatabaseOperationException("Unable to verify appointment conflict.",e);}
+    }
+    public void reschedule(Connection c,int id,LocalDateTime start,LocalDateTime end){try(PreparedStatement s=c.prepareStatement("UPDATE appointments SET start_at=?,end_at=? WHERE appointment_id=?")){s.setTimestamp(1,Timestamp.valueOf(start));s.setTimestamp(2,Timestamp.valueOf(end));s.setInt(3,id);if(s.executeUpdate()!=1)throw new DatabaseOperationException("Appointment was not rescheduled.",null);}catch(SQLException e){throw new DatabaseOperationException("Unable to reschedule appointment.",e);}}
+    public void updateStatus(Connection c,int id,AppointmentStatus status){try(PreparedStatement s=c.prepareStatement("UPDATE appointments SET status=? WHERE appointment_id=?")){s.setString(1,status.name());s.setInt(2,id);if(s.executeUpdate()!=1)throw new DatabaseOperationException("Appointment status was not updated.",null);}catch(SQLException e){throw new DatabaseOperationException("Unable to update appointment status.",e);}}
+    public void completeWithNotes(Connection c,int id,String notes){try(PreparedStatement s=c.prepareStatement("UPDATE appointments SET status='COMPLETED',consultation_notes=? WHERE appointment_id=?")){s.setString(1,notes);s.setInt(2,id);if(s.executeUpdate()!=1)throw new DatabaseOperationException("Appointment was not completed.",null);}catch(SQLException e){throw new DatabaseOperationException("Unable to complete appointment.",e);}}
+    private Appointment map(ResultSet r)throws SQLException{Appointment a=new Appointment();a.setAppointmentId(r.getInt("appointment_id"));a.setPatientId(r.getInt("patient_id"));a.setDoctorId(r.getInt("doctor_id"));a.setStartAt(r.getTimestamp("start_at").toLocalDateTime());a.setEndAt(r.getTimestamp("end_at").toLocalDateTime());a.setStatus(AppointmentStatus.valueOf(r.getString("status")));a.setConsultationType(ConsultationType.valueOf(r.getString("consultation_type")));a.setFollowUp(r.getBoolean("is_follow_up"));int f=r.getInt("follow_up_of_appointment_id");a.setFollowUpOfAppointmentId(r.wasNull()?null:f);a.setConsultationNotes(r.getString("consultation_notes"));Timestamp c=r.getTimestamp("created_at");if(c!=null)a.setCreatedAt(c.toLocalDateTime());return a;}
+}

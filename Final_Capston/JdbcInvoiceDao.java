@@ -1,0 +1,14 @@
+package com.telehealth.dao;
+import com.telehealth.entity.*;
+import com.telehealth.exception.DatabaseOperationException;
+import java.sql.*;
+import java.util.*;
+public class JdbcInvoiceDao implements InvoiceDao {
+    public int insert(Connection c,Invoice i){try(PreparedStatement s=c.prepareStatement("INSERT INTO invoices(appointment_id,consultation_fee,cancellation_fee,total_amount,payment_status,invoice_date) VALUES(?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)){s.setInt(1,i.getAppointmentId());s.setBigDecimal(2,i.getConsultationFee());s.setBigDecimal(3,i.getCancellationFee());s.setBigDecimal(4,i.getTotalAmount());s.setString(5,i.getPaymentStatus().name());if(i.getInvoiceDate()==null)s.setTimestamp(6,new Timestamp(System.currentTimeMillis()));else s.setTimestamp(6,Timestamp.valueOf(i.getInvoiceDate()));s.executeUpdate();try(ResultSet k=s.getGeneratedKeys()){if(k.next())return k.getInt(1);}}catch(SQLException e){throw new DatabaseOperationException("Unable to create invoice.",e);}throw new DatabaseOperationException("Invoice was not created.",null);}
+    public Optional<Invoice> findById(Connection c,int id){return find(c,"SELECT * FROM invoices WHERE invoice_id=?",id);}
+    public Optional<Invoice> findByAppointmentId(Connection c,int appointmentId){return find(c,"SELECT * FROM invoices WHERE appointment_id=?",appointmentId);}
+    public List<Invoice> findAll(Connection c){List<Invoice> list=new ArrayList<>();try(PreparedStatement s=c.prepareStatement("SELECT * FROM invoices ORDER BY invoice_id");ResultSet r=s.executeQuery()){while(r.next())list.add(map(r));}catch(SQLException e){throw new DatabaseOperationException("Unable to list invoices.",e);}return list;}
+    public void updatePaymentStatus(Connection c,int id,String status){try(PreparedStatement s=c.prepareStatement("UPDATE invoices SET payment_status=? WHERE invoice_id=?")){s.setString(1,status);s.setInt(2,id);s.executeUpdate();}catch(SQLException e){throw new DatabaseOperationException("Unable to update invoice payment status.",e);}}
+    private Optional<Invoice> find(Connection c,String sql,int id){try(PreparedStatement s=c.prepareStatement(sql)){s.setInt(1,id);try(ResultSet r=s.executeQuery()){return r.next()?Optional.of(map(r)):Optional.empty();}}catch(SQLException e){throw new DatabaseOperationException("Unable to find invoice.",e);}}
+    private Invoice map(ResultSet r)throws SQLException{Invoice i=new Invoice();i.setInvoiceId(r.getInt("invoice_id"));i.setAppointmentId(r.getInt("appointment_id"));i.setConsultationFee(r.getBigDecimal("consultation_fee"));i.setCancellationFee(r.getBigDecimal("cancellation_fee"));i.setTotalAmount(r.getBigDecimal("total_amount"));i.setPaymentStatus(PaymentStatus.valueOf(r.getString("payment_status")));i.setInvoiceDate(r.getTimestamp("invoice_date").toLocalDateTime());return i;}
+}

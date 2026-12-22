@@ -1,0 +1,11 @@
+package com.telehealth.dao;
+import com.telehealth.entity.Payment;
+import com.telehealth.exception.DatabaseOperationException;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.util.*;
+public class JdbcPaymentDao implements PaymentDao {
+    public int insert(Connection c,Payment p){try(PreparedStatement s=c.prepareStatement("INSERT INTO payments(invoice_id,amount,payment_method,payment_date,payment_reference) VALUES(?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)){s.setInt(1,p.getInvoiceId());s.setBigDecimal(2,p.getAmount());s.setString(3,p.getPaymentMethod());s.setTimestamp(4,p.getPaymentDate()==null?new Timestamp(System.currentTimeMillis()):Timestamp.valueOf(p.getPaymentDate()));if(p.getPaymentReference()==null||p.getPaymentReference().isBlank())s.setNull(5,Types.VARCHAR);else s.setString(5,p.getPaymentReference());s.executeUpdate();try(ResultSet k=s.getGeneratedKeys()){if(k.next())return k.getInt(1);}}catch(SQLException e){throw new DatabaseOperationException("Unable to record payment.",e);}throw new DatabaseOperationException("Payment was not recorded.",null);}
+    public List<Payment> findByInvoice(Connection c,int invoiceId){List<Payment> list=new ArrayList<>();try(PreparedStatement s=c.prepareStatement("SELECT * FROM payments WHERE invoice_id=? ORDER BY payment_date")){s.setInt(1,invoiceId);try(ResultSet r=s.executeQuery()){while(r.next()){Payment p=new Payment();p.setPaymentId(r.getInt("payment_id"));p.setInvoiceId(r.getInt("invoice_id"));p.setAmount(r.getBigDecimal("amount"));p.setPaymentMethod(r.getString("payment_method"));p.setPaymentReference(r.getString("payment_reference"));p.setPaymentDate(r.getTimestamp("payment_date").toLocalDateTime());list.add(p);}}}catch(SQLException e){throw new DatabaseOperationException("Unable to list payments.",e);}return list;}
+    public BigDecimal sumByInvoice(Connection c,int invoiceId){try(PreparedStatement s=c.prepareStatement("SELECT COALESCE(SUM(amount),0) FROM payments WHERE invoice_id=?")){s.setInt(1,invoiceId);try(ResultSet r=s.executeQuery()){if(r.next())return r.getBigDecimal(1);} }catch(SQLException e){throw new DatabaseOperationException("Unable to calculate paid amount.",e);}return BigDecimal.ZERO;}
+}
